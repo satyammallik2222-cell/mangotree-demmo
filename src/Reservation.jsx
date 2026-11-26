@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { instagramMessageUrl } from './links.js';
+import { gsap, useGSAP, motionOk } from './motion.js';
 
 const timeZone = 'Asia/Kolkata';
 const dateFormatter = new Intl.DateTimeFormat('en-IN', {
@@ -39,19 +40,33 @@ export function Reservation({ kind, onClose }) {
   const [note, setNote] = useState('');
   const [request, setRequest] = useState(null);
   const [copyStatus, setCopyStatus] = useState('');
+  const [today, setToday] = useState(todayInBhubaneswar);
+  const pressedBackdrop = useRef(false);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!kind || dialog.open) return;
-    if (kind === 'celebration') {
-      setNote(previous => previous || 'I’d like to plan a celebration. ');
-    }
+    // Recompute on every open so a tab left open overnight offers the right date.
+    setToday(todayInBhubaneswar());
+    const starter = { celebration: 'I’d like to plan a celebration. ' }[kind];
+    if (starter) setNote(previous => previous || starter);
     dialog.showModal();
     nameRef.current.focus();
     document.body.classList.add('modal-open');
   }, [kind]);
 
   useEffect(() => () => document.body.classList.remove('modal-open'), []);
+
+  // The planner's contents rise in one after another when it opens.
+  useGSAP(() => {
+    if (!kind) return;
+    const mm = gsap.matchMedia();
+    mm.add(motionOk, () => {
+      gsap.from('.eyebrow, h2, .form-help, form > *, .instagram-direct', {
+        opacity: 0, y: 14, duration: .55, stagger: .04, ease: 'power3.out', clearProps: 'opacity,transform',
+      });
+    });
+  }, { dependencies: [kind], scope: dialogRef });
 
   useLayoutEffect(() => {
     if (request) messageRef.current.focus();
@@ -67,7 +82,8 @@ export function Reservation({ kind, onClose }) {
   }
 
   function dismissOnBackdrop(event) {
-    if (event.target !== event.currentTarget) return;
+    // A drag that starts in a field and ends on the backdrop must not close the planner.
+    if (event.target !== event.currentTarget || !pressedBackdrop.current) return;
     const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close();
   }
@@ -91,14 +107,15 @@ export function Reservation({ kind, onClose }) {
 
   return (
     <dialog id="reservation" aria-labelledby="reservation-title" className="reservation" ref={dialogRef}
-      onClose={handleClose} onClick={dismissOnBackdrop}>
+      onClose={handleClose} onClick={dismissOnBackdrop}
+      onPointerDown={event => { pressedBackdrop.current = event.target === event.currentTarget; }}>
       <button className="dialog-close" type="button" aria-label="Close visit planner" onClick={close}>×</button>
       <p className="eyebrow">A table beneath the trees</p>
       <h2 id="reservation-title">Plan your visit</h2>
       <p className="form-help">Add your details, then copy the request and send it to the café on Instagram.</p>
       <form id="reservation-form" onSubmit={prepareRequest}>
         <label className="full">Your name<input ref={nameRef} id="guest-name" name="name" autoComplete="name" placeholder="Name" required maxLength={100} /></label>
-        <label>Date<input id="reservation-date" name="date" type="date" min={todayInBhubaneswar()} required /></label>
+        <label>Date<input id="reservation-date" name="date" type="date" min={today} required /></label>
         <label>Time<input name="time" type="time" required /></label>
         <label className="full">Number of guests<input name="guests" type="number" min="1" max="100" placeholder="2" required /></label>
         <label className="full">A note for the team<textarea id="reservation-note" name="note" rows={3} maxLength={500}

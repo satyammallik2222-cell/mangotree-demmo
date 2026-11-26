@@ -1,34 +1,22 @@
-export function clamp(value) {
-  return Math.max(0, Math.min(1, value));
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
+import { SplitText } from 'gsap/SplitText';
+import { useGSAP } from '@gsap/react';
+
+// Register once, before any component runs GSAP.
+gsap.registerPlugin(useGSAP, ScrollTrigger, ScrollToPlugin, SplitText);
+
+export const motionOk = '(prefers-reduced-motion: no-preference)';
+
+// Fonts and images change layout after first paint, so measure trigger
+// positions again once they have loaded.
+export function refreshWhenSettled() {
+  const refresh = () => ScrollTrigger.refresh();
+  document.fonts?.ready.then(refresh);
+  if (document.readyState === 'complete') return () => {};
+  window.addEventListener('load', refresh, { once: true });
+  return () => window.removeEventListener('load', refresh);
 }
 
-export function smoothStep(value) {
-  const t = clamp(value);
-  return t * t * (3 - 2 * t);
-}
-
-export function listenToScroll(render) {
-  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let frame = 0;
-
-  function update() {
-    frame = 0;
-    render(preference.matches);
-  }
-
-  function schedule() {
-    if (!frame) frame = window.requestAnimationFrame(update);
-  }
-
-  window.addEventListener('scroll', schedule, { passive: true });
-  window.addEventListener('resize', schedule);
-  preference.addEventListener('change', schedule);
-  update();
-
-  return () => {
-    window.cancelAnimationFrame(frame);
-    window.removeEventListener('scroll', schedule);
-    window.removeEventListener('resize', schedule);
-    preference.removeEventListener('change', schedule);
-  };
-}
+export { gsap, ScrollTrigger, SplitText, useGSAP };
